@@ -23,7 +23,8 @@ def mentions(text: str, source: str, members: dict[str, GroupMember]) -> Message
     ids = []
     if source.strip().startswith("<"):
         try:
-            ids = (fromstring(source).findtext(".//atuserlist") or "").strip().split(",")
+            raw_ids = fromstring(source).findtext(".//atuserlist") or ""
+            ids = [item.strip() for item in raw_ids.split(",") if item.strip()]
         except (ET.ParseError, DefusedXmlException):
             pass
     names: dict[str, set[str]] = {}
@@ -33,22 +34,35 @@ def mentions(text: str, source: str, members: dict[str, GroupMember]) -> Message
                 names.setdefault(name, set()).add(uid)
     out = Message()
     pos = 0
-    for match in re.finditer(r"(?<![a-zA-Z0-9_])@([^@\n\u2005]+?(?=\u2005)|[^@\s]+(?=\s|$))", text):
+    matches = list(
+        re.finditer(r"(?<![a-zA-Z0-9_])@([^@\n\u2005]+?(?=\u2005)|[^@\s]+(?=\s|$))", text)
+    )
+    # 真实提及通常以 U+2005 结尾，混有手打 @ 时优先匹配这些位置。
+    marked = [m for m in matches if text.startswith("\u2005", m.end())]
+    if not ids or len(marked) == len(ids):
+        matches = marked
+    if ids and len(matches) != len(ids):
+        return Message(text)
+    for index, match in enumerate(matches):
         name = match[1]
         candidates = names.get(name, set())
-        uid = (
-            ids.pop(0)
-            if ids and ids[0]
-            else next(iter(candidates))
-            if len(candidates) == 1 and text[match.end() :].startswith("\u2005")
-            else None
-        )
+        uid = ids[index] if ids else next(iter(candidates)) if len(candidates) == 1 else None
         if not uid:
             continue
+        end = match.end()
+        # 部分微信客户端将 U+2005 放在 @ 前，显示名中的普通空格不是参数边界。
+        if ids and (member := members.get(uid)):
+            start = match.start(1)
+            aliases = (member.display_name, member.nick_name)
+            for alias in sorted(filter(None, aliases), key=len, reverse=True):
+                stop = start + len(alias)
+                if text.startswith(alias, start) and (stop == len(text) or text[stop].isspace()):
+                    name, end = alias, stop
+                    break
         if match.start() > pos:
             out += text[pos : match.start()]
         out += S.at_all() if uid == "notify@all" else S.at(uid, name)
-        pos = match.end()
+        pos = end
     if pos < len(text):
         out += text[pos:]
     return out
@@ -72,9 +86,20 @@ def prepare(message: Message, sid: str, nicknames: set[str]) -> tuple[Message, b
 
     trim(0)
     trim(-1)
-    for s in msg:
-        if s.type == "at" and s.data["user_id"] == sid:
+    for index, seg in enumerate(msg):
+        if seg.type not in ("at", "at_all"):
+            continue
+        if seg.data.get("user_id") == sid:
             to_me = True
+        # Alconna 默认按普通空格切分参数，仅规范化紧邻提及的微信分隔符。
+        if index and msg[index - 1].is_text():
+            text = msg[index - 1].data["text"]
+            if text.endswith("\u2005"):
+                msg[index - 1] = S.text(text.rstrip() + " ")
+        if index + 1 < len(msg) and msg[index + 1].is_text():
+            text = msg[index + 1].data["text"]
+            if text.startswith("\u2005"):
+                msg[index + 1] = S.text(" " + text.lstrip())
     for i in (0, -1):
         while msg and msg[i].type == "at" and msg[i].data["user_id"] == sid:
             msg.pop(i)

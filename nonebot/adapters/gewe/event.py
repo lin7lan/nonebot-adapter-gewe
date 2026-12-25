@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from nonebot.exception import NoLogException
 from pydantic import Field
 
 from nonebot.adapters import Event as BaseEvent
@@ -53,6 +54,9 @@ class MessageEvent(Event):
     message: Message
     original_message: Message
     reply: MessageSegment | None = None
+
+    def get_log_string(self) -> str:
+        raise NoLogException("GeWe")
 
     def get_message(self) -> Message:
         return self.message

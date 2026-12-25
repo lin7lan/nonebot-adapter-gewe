@@ -347,3 +347,32 @@ async def test_api_hook(bot):
         assert called == ["login/checkOnline"]
     finally:
         BaseBot._calling_api_hook.discard(on_call)
+
+
+async def test_quiet_messages(bot):
+    from nonebot.exception import NoLogException
+
+    for group in (True, False):
+        event = parse(bot, raw(group=group))
+        assert isinstance(event, ev.MessageEvent)
+        with pytest.raises(NoLogException):
+            event.get_log_string()
+        assert event.get_plaintext() == "hello"
+
+
+async def test_callback_logging(bot):
+    import logging
+
+    access = logging.getLogger("uvicorn.access")
+
+    def visible(method, path, status, level=logging.INFO):
+        args = ("client", method, path, "1.1", status)
+        return access.filter(logging.LogRecord(access.name, level, "", 0, "", args, None))
+
+    assert not visible("POST", "/gewe/callback", 200)
+    assert not visible("POST", "/gewe/callback?x=y", 200)
+    assert visible("POST", "/gewe/callback", 400)
+    assert visible("POST", "/gewe/callback", 500)
+    assert visible("POST", "/gewe/callback", 200, logging.WARNING)
+    assert visible("GET", "/gewe/callback", 200)
+    assert visible("POST", "/other", 200)

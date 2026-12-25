@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Any, cast
@@ -23,6 +24,17 @@ from .media import Media
 from .parser import parse, value
 
 HOST = "https://api.geweapi.com"
+
+
+def _access_log(record: logging.LogRecord) -> bool:
+    # Uvicorn 的访问日志参数依次为客户端、方法、路径、HTTP 版本和状态码。
+    args = record.args
+    if record.levelno == logging.INFO and isinstance(args, tuple) and len(args) == 5:
+        _, method, path, _, status = args
+        return not (
+            method == "POST" and status == 200 and str(path).partition("?")[0] == "/gewe/callback"
+        )
+    return True
 
 
 class Adapter(BaseAdapter):
@@ -59,9 +71,11 @@ class Adapter(BaseAdapter):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.store = Store(await aiosqlite.connect(path))
         await self.store.setup()
+        logging.getLogger("uvicorn.access").addFilter(_access_log)
         self.monitors = [asyncio.create_task(self.monitor(a)) for a in self.settings.gewe_bots]
 
     async def shutdown(self):
+        logging.getLogger("uvicorn.access").removeFilter(_access_log)
         for task in self.monitors:
             task.cancel()
         await asyncio.gather(*self.monitors, return_exceptions=True)
