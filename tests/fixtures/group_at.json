@@ -1,0 +1,19 @@
+{
+  "TypeName": "AddMsg",
+  "Appid": "device",
+  "Wxid": "bot",
+  "Data": {
+    "FromUserName": {
+      "string": "123@chatroom"
+    },
+    "ToUserName": {
+      "string": "bot"
+    },
+    "NewMsgId": 1234,
+    "MsgType": 1,
+    "Content": {
+      "string": "alice:\n@助手 /ping"
+    },
+    "MsgSource": "<msgsource><atuserlist><![CDATA[bot]]></atuserlist></msgsource>"
+  }
+}
