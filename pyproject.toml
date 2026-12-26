@@ -9,8 +9,8 @@ dependencies=["nonebot2>=2.5,<3","pydantic>=2.11,<3","cachetools>=5","aiosqlite>
 
 [project.optional-dependencies]
 voice = [
-    "pilk>=0.2.4",
     "miniaudio>=1.61",
+    "silk-python>=0.2.9",
 ]
 [dependency-groups]
 dev=["nonebot2[fastapi,httpx]","pytest","pytest-asyncio","ruff","pyright","types-cachetools","types-defusedxml","nonebug"]

@@ -69,6 +69,7 @@ class Groups:
         self.ready: set[str] = set()
         self.locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.pending: dict[str, asyncio.Task] = {}
+        self.last_refresh: dict[str, float] = {}
         self.limit = asyncio.Semaphore(3)
 
     async def start(self):
@@ -106,10 +107,9 @@ class Groups:
                     )
                     await db.execute("INSERT OR IGNORE INTO accounts VALUES(?)", (sid,))
                     await db.commit()
-        for gid in list(self.cache):
-            if gid in self.cache and gid not in self.ready:
-                await self.safe_refresh(gid)
-            await asyncio.sleep(1)
+        gids = [gid for gid in list(self.cache) if gid in self.cache and gid not in self.ready]
+        if gids:
+            await asyncio.gather(*(self.safe_refresh(gid) for gid in gids))
         interval = self.bot.settings.gewe_group_sync_interval
         if interval:
             while True:
@@ -126,9 +126,16 @@ class Groups:
             return
 
         async def later():
-            await asyncio.sleep(self.bot.settings.gewe_group_debounce)
-            self.pending.pop(gid, None)
-            await self.safe_refresh(gid, raw)
+            try:
+                await asyncio.sleep(self.bot.settings.gewe_group_debounce)
+                interval = self.bot.settings.gewe_group_refresh_interval
+                if interval:
+                    elapsed = time.monotonic() - self.last_refresh.get(gid, float("-inf"))
+                    if elapsed < interval:
+                        await asyncio.sleep(interval - elapsed)
+                await self.safe_refresh(gid, raw)
+            finally:
+                self.pending.pop(gid, None)
 
         self.pending[gid] = self.bot.spawn(later())
 
@@ -145,6 +152,7 @@ class Groups:
             await self.store.save(self.bot.self_id, gid, None)
             self.cache.pop(gid, None)
             self.ready.discard(gid)
+            self.last_refresh.pop(gid, None)
 
     async def refresh(self, gid: str, raw: dict | None = None):
         async with self.locks[gid]:
@@ -162,6 +170,7 @@ class Groups:
             old = self.cache.get(gid, {})
             await self.store.save(sid, gid, new)
             self.cache[gid] = new
+            self.last_refresh[gid] = time.monotonic()
             if gid not in self.ready:
                 self.ready.add(gid)
                 return

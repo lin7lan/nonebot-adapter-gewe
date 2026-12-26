@@ -13,7 +13,7 @@ from nonebot.adapters.gewe import MessageSegment as S
 from nonebot.adapters.gewe import event as ev
 from nonebot.adapters.gewe.config import Account
 from nonebot.adapters.gewe.exception import ActionFailed, NetworkError
-from nonebot.adapters.gewe.models import Roster
+from nonebot.adapters.gewe.models import GroupMember, Roster
 from nonebot.adapters.gewe.parser import parse
 from nonebot.adapters.gewe.permission import GROUP_ADMIN, PRIVATE
 
@@ -213,6 +213,21 @@ async def test_changes(bot):
     )[0][0] == 3
     await bot.adapter.receive(bot, {"TypeName": "DelContacts", "Data": {"UserName": {"string": G}}})
     assert G not in bot.groups.cache and bot.dispatch.await_count == 2
+
+
+async def test_message_refreshes_members(bot):
+    g = "123@chatroom"
+    bot.groups.cache[g] = {"bot": GroupMember(wxid="bot"), "a": GroupMember(wxid="a")}
+    bot.groups.ready.add(g)
+    bot.get_chatroom_member_list = AsyncMock(return_value=roster("a", "c"))
+    await bot.adapter.receive(bot, raw(group=True))
+    bot.dispatch.reset_mock()
+    for _ in range(3):
+        await asyncio.gather(*bot.tasks)
+        await asyncio.sleep(0)
+    assert [(type(c.args[0]), c.args[0].user_id) for c in bot.dispatch.call_args_list] == [
+        (ev.GroupIncreaseEvent, "c"),
+    ]
 
 
 async def test_debounce(bot):

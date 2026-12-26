@@ -18,6 +18,7 @@ class Config(BaseModel):
     gewe_check_interval: int = Field(60, gt=0)
     gewe_message_expire: int = Field(300, ge=0)
     gewe_group_sync_interval: int = Field(0, ge=0)
+    gewe_group_refresh_interval: float = Field(30, ge=0)
     gewe_group_debounce: float = Field(1, ge=0)
     gewe_database: Path = Path("data/gewe.db")
 

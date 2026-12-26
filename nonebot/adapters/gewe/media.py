@@ -1,8 +1,8 @@
 import asyncio
+import io
 import mimetypes
 import secrets
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from cachetools import TTLCache
@@ -51,17 +51,26 @@ class Media:
 def silk(file: Resource) -> tuple[bytes, int]:
     try:
         import miniaudio
-        import pilk
+        import pysilk
     except ImportError as e:
         raise ValueError("请安装 voice 扩展或传入 Silk 和毫秒时长") from e
     data = file if isinstance(file, bytes) else Path(file).read_bytes()
-    with TemporaryDirectory() as tmp:
-        out = Path(tmp) / "audio.silk"
-        if data.lstrip(b"\x02").startswith(b"#!SILK"):
-            out.write_bytes(data)
-        else:
-            audio = miniaudio.decode(data, nchannels=1, sample_rate=24000)
-            pcm = Path(tmp) / "voice.pcm"
-            pcm.write_bytes(audio.samples.tobytes())
-            pilk.encode(str(pcm), str(out), pcm_rate=24000, tencent=True)
-        return out.read_bytes(), pilk.get_duration(str(out))
+    if data.lstrip(b"\x02").startswith(b"#!SILK"):
+        pcm = io.BytesIO()
+        pysilk.decode(io.BytesIO(data), pcm, 24000)
+        return data, round(len(pcm.getvalue()) / 2 / 24000 * 1000)
+    audio = miniaudio.decode(
+        data,
+        output_format=miniaudio.SampleFormat.SIGNED16,
+        nchannels=1,
+        sample_rate=24000,
+    )
+    out = io.BytesIO()
+    pysilk.encode(
+        io.BytesIO(audio.samples.tobytes()),
+        out,
+        24000,
+        24000,
+        tencent=True,
+    )
+    return out.getvalue(), round(len(audio.samples) / audio.sample_rate * 1000)

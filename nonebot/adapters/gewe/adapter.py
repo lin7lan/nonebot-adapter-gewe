@@ -17,7 +17,7 @@ from nonebot.adapters import Bot as BaseBot
 
 from .bot import Bot
 from .config import Account, Config
-from .event import GroupDissolveEvent, GroupJoinRequestEvent, GroupNoticeEvent, OfflineEvent
+from .event import GroupDissolveEvent, OfflineEvent
 from .exception import ActionFailed, ApiNotAvailable, NetworkError
 from .group import Store
 from .media import Media
@@ -217,10 +217,7 @@ class Adapter(BaseAdapter):
         if gid := getattr(event, "group_id", None):
             if isinstance(event, GroupDissolveEvent):
                 await bot.groups.remove(gid)
-            elif (
-                isinstance(event, (GroupNoticeEvent, GroupJoinRequestEvent))
-                or gid not in bot.groups.ready
-            ):
+            else:
                 bot.groups.schedule(gid, raw)
         logger.debug(f"GeWe {event.get_event_name()}")
         await bot.dispatch(event)

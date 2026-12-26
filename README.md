@@ -52,6 +52,7 @@ GEWE_BOTS='[{"token":"替换为令牌","app_id":"替换为设备ID"}]'
 | GEWE_SELF_MESSAGE | false | 是否处理手机端发出的自身消息 |
 | GEWE_MESSAGE_EXPIRE | 300 | 历史消息过滤秒数，0 禁用 |
 | GEWE_GROUP_DEBOUNCE | 1 | 合并同群刷新请求的秒数 |
+| GEWE_GROUP_REFRESH_INTERVAL | 30 | 同群两次成员刷新的最短间隔秒数，0 关闭 |
 | GEWE_GROUP_SYNC_INTERVAL | 0 | 分散校准全部已知群的周期秒数，0 关闭 |
 | GEWE_DATABASE | data/gewe.db | SQLite 路径，按机器人隔离 |
 | NICKNAME | [] | NoneBot 机器人昵称 |
@@ -119,7 +120,7 @@ async def welcome(bot: Bot, event: GroupIncreaseEvent):
 
 首次运行从 [通讯录](https://doc.geweapi.com/api-139908283) 获取已保存的群，未保存的群靠消息和联系人变更回调发现。监听所有已知群，使用 [群成员列表](https://doc.geweapi.com/api-139908300) 对比 wxid。首次获取和每次重新上线后的首个有效快照静默校准。后续差分事务提交后逐人发出加入或退出事件，忽略自身，不推测原因。收到群 DelContacts 时清理缓存。
 
-同时刷新最多 3 个群，同一群串行执行。失败保留旧快照。两次采样间的快速进出可能遗漏，缺少回调且未开启定时校准时，变化可能延迟至下次刷新。不要依赖差分精确还原历史。SQLite 含昵称、群昵称、成员及邀请人 ID 和角色，请限制文件权限。不会写入聊天正文。
+群消息、群通知和进群申请都会触发同群成员刷新，同一群两次刷新至少间隔 `GEWE_GROUP_REFRESH_INTERVAL` 秒，避免活跃群频繁请求成员列表；需要校准没有消息的群时可开启 `GEWE_GROUP_SYNC_INTERVAL`。同时刷新最多 3 个群，同一群串行执行。失败保留旧快照。两次采样间的快速进出可能遗漏，不要依赖差分精确还原历史。SQLite 含昵称、群昵称、成员及邀请人 ID 和角色，请限制文件权限。不会写入聊天正文。
 
 - `await bot.get_group_member(group_id, user_id)` 返回成员或 None。
 - `await bot.get_group_members(group_id)` 返回缓存列表。首次未就绪时主动获取。
@@ -141,6 +142,6 @@ uv build
 ```
 
 - 没有 Bot 时核对已登录状态、令牌和 app_id。没有回调时确认版本、代理转发、设备 ID 和消息时间。
-- 图片发送失败时确认公网媒体地址可达，反向代理转发 /gewe/media/。语音转换依赖 miniaudio 和 pilk，部分平台安装 pilk 需要原生编译工具。
+- 图片发送失败时确认公网媒体地址可达，反向代理转发 /gewe/media/。语音转换依赖 miniaudio 和 silk-python。
 - 测试基于人工构造的数据与模拟 HTTP，未确认真实回调字段、引用显示效果、真实群变更通知和 GeWe 拉取临时媒体的行为。请仅保存脱敏后的新样本。
-- Alconna 适配属于下一阶段，当前版本不包含 UniSeg 扩展。
+- Alconna 的 UniSeg 扩展由 nonebot-plugin-alconna 提供。
